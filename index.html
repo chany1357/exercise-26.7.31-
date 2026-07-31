@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<!-- iOS PWA -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="차니루틴">
+<!-- Android PWA -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0c0c14">
+<!-- 아이콘 & 매니페스트 → JS에서 canvas로 생성 후 주입 -->
+<link id="pwa-icon" rel="apple-touch-icon">
+<link id="pwa-manifest" rel="manifest">
+<title>차니 3분할</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0c0c14;color:#f0f0f8;font-family:-apple-system,'Apple SD Gothic Neo',sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column}
+
+/* 헤더 */
+#header{padding:14px 20px 12px;padding-top:max(14px,env(safe-area-inset-top,14px));border-bottom:.5px solid #252535;background:#0c0c14;flex-shrink:0}
+.hdr-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.app-title{font-weight:900;font-size:19px;color:#ff6b35}
+.app-date{font-size:11px;color:#6b7280;margin-top:2px}
+.hdr-btns{display:flex;gap:6px}
+.hbtn{padding:7px 11px;border-radius:10px;border:.5px solid #252535;background:#1a1a28;color:#6b7280;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
+.hbtn.active{border-color:#ff6b35;color:#ff6b35;background:rgba(255,107,53,.1)}
+
+/* 분할 탭 */
+.split-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.split-tab{padding:10px 6px;border-radius:12px;border:1.5px solid #252535;background:#13131f;cursor:pointer;text-align:center;font-family:inherit;transition:all .18s}
+.tab-emoji{font-size:18px;margin-bottom:2px}
+.tab-name{font-weight:900;font-size:13px;color:#f0f0f8}
+.tab-sub{font-size:9px;color:#6b7280;margin-top:1px}
+
+/* 진행률 */
+#progress{padding:12px 20px 0}
+.prog-labels{display:flex;justify-content:space-between;margin-bottom:5px;font-size:11px;color:#6b7280}
+.prog-bg{height:4px;background:#1a1a28;border-radius:4px;overflow:hidden;margin-bottom:10px}
+.prog-fill{height:100%;border-radius:4px;transition:width .4s}
+.hint-row{display:flex;align-items:center;gap:8px;padding:7px 12px;background:#13131f;border-radius:10px;border:.5px solid #252535;margin-bottom:14px;font-size:11px;color:#6b7280}
+
+/* 메인 */
+#main{flex:1;overflow-y:auto;overflow-x:hidden;padding:0 20px;padding-bottom:max(60px,calc(env(safe-area-inset-bottom,0px)+20px));-webkit-overflow-scrolling:touch}
+#main::-webkit-scrollbar{display:none}
+
+/* 운동 카드 */
+.ex-card{background:#13131f;border-radius:14px;border:.5px solid #252535;overflow:hidden;margin-bottom:8px}
+.ex-card.inactive{opacity:.38}
+.ex-header{display:flex;align-items:center;gap:10px;padding:12px 14px}
+.ex-num-btn{width:30px;height:30px;border-radius:8px;border:1.5px solid #252535;background:#1a1a28;color:#6b7280;font-weight:900;font-size:13px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-family:inherit}
+.ex-info{flex:1;min-width:0}
+.ex-name-link{display:flex;align-items:center;gap:5px;text-decoration:none;margin-bottom:3px}
+.ex-name{font-weight:700;font-size:14px;color:#f0f0f8;line-height:1.2}
+.yt-badge{font-size:10px;color:#ff5252;background:rgba(255,0,0,.1);border:.5px solid rgba(255,0,0,.25);border-radius:4px;padding:1px 5px;flex-shrink:0}
+.ex-muscle{font-size:11px;color:#6b7280;margin-bottom:4px}
+.tag-row{display:flex;gap:4px;flex-wrap:wrap}
+.muscle-tag{font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px}
+.prog-badge{font-size:11px;font-weight:900;padding:3px 8px;border-radius:20px;flex-shrink:0}
+.expand-btn{width:30px;height:30px;border-radius:8px;border:.5px solid #252535;background:#1a1a28;color:#6b7280;font-size:14px;cursor:pointer;flex-shrink:0;font-family:inherit;transition:transform .2s}
+.expand-btn.open{transform:rotate(180deg)}
+
+/* 상세 */
+.ex-detail{border-top:.5px solid #252535;padding:14px;display:none}
+.ex-detail.open{display:block}
+.sec-label{font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.set-row{display:grid;grid-template-columns:52px 1fr 70px;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;margin-bottom:6px;background:#1a1a28;border:.5px solid #252535}
+.set-chk-wrap{display:flex;align-items:center;gap:6px}
+.set-chk{width:22px;height:22px;border-radius:6px;border:1.5px solid #252535;background:#0c0c14;display:flex;align-items:center;justify-content:center;font-size:12px;color:transparent;cursor:pointer;flex-shrink:0}
+.set-num{font-size:11px;font-weight:700;color:#6b7280}
+.set-reps{font-size:12px;color:#f0f0f8}
+.set-weight{width:100%;padding:5px 8px;border-radius:6px;border:.5px solid #252535;background:#0c0c14;color:#f0f0f8;font-size:12px;font-family:inherit;outline:none;text-align:center}
+.rest-box{padding:7px 12px;border-radius:8px;margin-bottom:12px;background:rgba(255,107,53,.08);border:.5px solid rgba(255,107,53,.2);font-size:11px;color:#ff6b35}
+.how-list{margin-bottom:12px}
+.how-item{display:flex;gap:8px;font-size:12px;color:#6b7280;line-height:1.5;margin-bottom:4px}
+.how-dot{color:#ff6b35;font-weight:900;flex-shrink:0}
+.tip-box{padding:10px 12px;border-radius:10px;margin-bottom:12px;background:rgba(255,154,31,.08);border:.5px solid rgba(255,154,31,.25);font-size:12px;color:rgba(255,154,31,.9);line-height:1.5}
+.notes-area{width:100%;padding:9px 12px;background:#1a1a28;border:.5px solid #252535;border-radius:10px;color:#f0f0f8;font-size:12px;font-family:inherit;outline:none;resize:none}
+
+/* 모달 */
+.modal-ov{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;display:flex;align-items:flex-end;justify-content:center}
+.modal-ov.hidden{display:none}
+.modal-box{background:#1a1a28;border-radius:20px 20px 0 0;padding:20px;padding-bottom:max(24px,env(safe-area-inset-bottom,24px));width:100%;max-width:480px;max-height:85vh;overflow-y:auto;border-top:.5px solid #252535;-webkit-overflow-scrolling:touch}
+.modal-handle{width:36px;height:4px;background:#252535;border-radius:2px;margin:0 auto 16px}
+.modal-title{font-size:16px;font-weight:700;margin-bottom:4px}
+.modal-sub{font-size:12px;color:#6b7280;margin-bottom:16px}
+.info-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:.5px solid #252535;font-size:12px}
+.info-row:last-of-type{border-bottom:none}
+.info-label{color:#6b7280}
+.url-input{width:100%;padding:10px;margin-top:8px;background:#0c0c14;border:.5px solid #252535;border-radius:8px;color:#f0f0f8;font-size:11px;font-family:monospace;outline:none}
+.mbtn{width:100%;padding:12px;border:none;border-radius:12px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;margin-bottom:8px}
+.btn-pr{background:#ff6b35;color:#0c0c14}
+.btn-sc{background:#13131f;border:.5px solid #252535;color:#f0f0f8}
+.btn-gh{background:none;border:.5px solid #252535;color:#6b7280}
+.code-block{background:#0c0c14;border:.5px solid #252535;border-radius:8px;padding:10px;max-height:160px;overflow-y:auto;font-family:monospace;font-size:9px;color:#88aacc;white-space:pre-wrap;word-break:break-all;margin:8px 0}
+.copy-btn{padding:6px 14px;border-radius:8px;background:#ff6b35;border:none;color:#0c0c14;font-weight:700;font-size:11px;cursor:pointer;font-family:inherit}
+.step-row{display:flex;gap:10px;margin-bottom:10px;font-size:12px;color:#f0f0f8;line-height:1.5}
+.step-n{color:#ff6b35;font-weight:900;flex-shrink:0}
+
+/* 설치 가이드 */
+.os-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+.os-tab{padding:10px;border-radius:10px;border:1.5px solid #252535;background:#13131f;cursor:pointer;text-align:center;font-size:12px;font-weight:700;color:#6b7280;font-family:inherit}
+.os-tab.active{border-color:#ff6b35;color:#ff6b35;background:rgba(255,107,53,.1)}
+.i-step{display:flex;gap:12px;align-items:flex-start;background:#13131f;border:.5px solid #252535;border-radius:12px;padding:14px;margin-bottom:8px}
+.i-icon{font-size:24px;flex-shrink:0;margin-top:2px}
+.i-title{font-weight:700;font-size:13px;margin-bottom:4px}
+.i-desc{font-size:12px;color:#6b7280;line-height:1.5}
+
+/* 앱 설치 안내 배너 */
+#install-prompt{display:none;margin:0 20px 12px;padding:12px 14px;background:rgba(255,107,53,.08);border:.5px solid rgba(255,107,53,.25);border-radius:12px;align-items:center;gap:10px}
+#install-prompt.show{display:flex}
+.prompt-txt{flex:1;font-size:12px;color:#ff6b35;line-height:1.4}
+.prompt-btn{padding:7px 14px;border-radius:20px;background:#ff6b35;border:none;color:#0c0c14;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap}
+
+/* 토스트 */
+#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(80px);background:#1a1a28;border:.5px solid #252535;border-radius:24px;padding:10px 20px;font-size:12px;font-weight:700;z-index:200;white-space:nowrap;opacity:0;transition:all .25s;pointer-events:none}
+#toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+#toast.ok{border-color:#4ade80;color:#4ade80}
+#toast.err{border-color:#ff4757;color:#ff4757}
+#toast.warn{border-color:#ff6b35;color:#ff6b35}
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div class="hdr-top">
+    <div>
+      <div class="app-title">차니 3분할</div>
+      <div class="app-date" id="app-date"></div>
+    </div>
+    <div class="hdr-btns">
+      <button class="hbtn" id="btn-install" onclick="showInstall()" style="display:none">📲 설치</button>
+      <button class="hbtn" id="btn-sync" onclick="showSync()">☁ 동기화</button>
+    </div>
+  </div>
+  <div class="split-tabs" id="split-tabs"></div>
+</div>
+
+<div id="progress"></div>
+
+<!-- 안드로이드 설치 유도 배너 -->
+<div id="install-prompt">
+  <span class="prompt-txt">📲 홈 화면에 추가하면<br>앱처럼 사용할 수 있어요</span>
+  <button class="prompt-btn" id="prompt-btn" onclick="triggerInstall()">설치</button>
+</div>
+
+<div id="main"></div>
+
+<!-- 동기화 모달 -->
+<div class="modal-ov hidden" id="modal-sync" onclick="if(event.target===this)hideSync()">
+  <div class="modal-box">
+    <div class="modal-handle"></div>
+    <div class="modal-title">☁ 구글 시트 동기화</div>
+    <div class="modal-sub">2026 운동 기록 시트로 전송</div>
+    <div id="sync-info"></div>
+    <div style="margin:14px 0 12px">
+      <div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;margin-bottom:4px">Apps Script URL</div>
+      <input type="url" class="url-input" id="webapp-url" placeholder="https://script.google.com/macros/s/...">
+      <button class="mbtn btn-pr" style="margin-top:8px" onclick="saveUrl()">URL 저장</button>
+    </div>
+    <button class="mbtn" id="sync-send-btn" onclick="syncNow()">📤 기록 전송</button>
+    <button class="mbtn btn-sc" onclick="hideSync();showSetup()">🔧 Apps Script 설정 방법</button>
+    <button class="mbtn btn-gh" onclick="hideSync()">닫기</button>
+  </div>
+</div>
+
+<!-- 설정 모달 -->
+<div class="modal-ov hidden" id="modal-setup" onclick="if(event.target===this)hideSetup()">
+  <div class="modal-box">
+    <div class="modal-handle"></div>
+    <div class="modal-title">🔧 Apps Script 설정</div>
+    <div class="modal-sub">5분이면 끝. 한 번만 하면 됩니다.</div>
+    <div id="setup-steps"></div>
+    <button class="copy-btn" id="copy-btn" onclick="copyScript()">📋 코드 복사</button>
+    <div class="code-block" id="script-code"></div>
+    <button class="mbtn btn-gh" style="margin-top:8px" onclick="hideSetup()">완료</button>
+  </div>
+</div>
+
+<!-- 설치 가이드 모달 -->
+<div class="modal-ov hidden" id="modal-install" onclick="if(event.target===this)hideInstall()">
+  <div class="modal-box">
+    <div class="modal-handle"></div>
+    <div class="modal-title">📲 홈 화면에 설치</div>
+    <div class="modal-sub">앱처럼 전체화면으로 실행됩니다</div>
+    <div class="os-tabs">
+      <button class="os-tab" id="tab-ios" onclick="showOS('ios')">🍎 iPhone</button>
+      <button class="os-tab" id="tab-and" onclick="showOS('and')">🤖 Android</button>
+    </div>
+    <div id="steps-ios">
+      <div class="i-step"><span class="i-icon">1️⃣</span><div><div class="i-title">Safari에서 접속</div><div class="i-desc">이 URL을 <b>Safari</b>에서 열어야 합니다. Chrome으로 열었다면 Safari로 다시 열어주세요.</div></div></div>
+      <div class="i-step"><span class="i-icon">2️⃣</span><div><div class="i-title">공유 버튼 탭</div><div class="i-desc">Safari 하단 가운데 <b>□↑ 공유 버튼</b>을 탭하세요.</div></div></div>
+      <div class="i-step"><span class="i-icon">3️⃣</span><div><div class="i-title">홈 화면에 추가</div><div class="i-desc">스크롤해서 <b>'홈 화면에 추가'</b>를 탭 → 이름 확인 후 <b>추가</b></div></div></div>
+      <div class="i-step"><span class="i-icon">✅</span><div><div class="i-title">완료!</div><div class="i-desc">홈 화면 아이콘을 탭하면 <b>전체화면 앱</b>으로 실행됩니다.</div></div></div>
+    </div>
+    <div id="steps-and" style="display:none">
+      <div class="i-step"><span class="i-icon">1️⃣</span><div><div class="i-title">Chrome에서 접속</div><div class="i-desc">이 URL을 <b>Chrome</b>으로 열어주세요.</div></div></div>
+      <div class="i-step"><span class="i-icon">2️⃣</span><div><div class="i-title">설치 배너 탭</div><div class="i-desc">화면 상단에 <b>'홈 화면에 추가'</b> 배너가 뜨면 탭하세요. 안 뜨면 우측 상단 <b>⋮ 메뉴 → 홈 화면에 추가</b></div></div></div>
+      <div class="i-step"><span class="i-icon">3️⃣</span><div><div class="i-title">설치 확인</div><div class="i-desc"><b>'설치'</b> 또는 <b>'추가'</b>를 탭하세요.</div></div></div>
+      <div class="i-step"><span class="i-icon">✅</span><div><div class="i-title">완료!</div><div class="i-desc">홈 화면 아이콘을 탭하면 <b>전체화면 앱</b>으로 실행됩니다.</div></div></div>
+    </div>
+    <button class="mbtn btn-gh" style="margin-top:12px" onclick="hideInstall()">닫기</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ── 상수 ──────────────────────────────
+const SHEET_ID = '1rdTL9Xl8NzIVawU8-1QthN_kRmI57wpwlTLHDAs_Qxk';
+const STORAGE_KEY = 'fitness3split_2026';
+const URL_KEY = 'webapp_url';
+const SYNC_KEY = 'last_sync';
+
+const TAG_COLORS = {
+  '가슴':    {bg:'rgba(244,114,182,.15)',bo:'rgba(244,114,182,.35)',tx:'#f472b6'},
+  '어깨':    {bg:'rgba(251,191,36,.15)', bo:'rgba(251,191,36,.35)', tx:'#fbbf24'},
+  '삼두':    {bg:'rgba(167,139,250,.15)',bo:'rgba(167,139,250,.35)',tx:'#a78bfa'},
+  '등':      {bg:'rgba(96,165,250,.15)', bo:'rgba(96,165,250,.35)', tx:'#60a5fa'},
+  '이두':    {bg:'rgba(52,211,153,.15)', bo:'rgba(52,211,153,.35)', tx:'#34d399'},
+  '코어':    {bg:'rgba(251,146,60,.15)', bo:'rgba(251,146,60,.35)', tx:'#fb923c'},
+  '후면어깨':{bg:'rgba(251,191,36,.15)', bo:'rgba(251,191,36,.35)', tx:'#fbbf24'},
+};
+
+const SM = {
+  A:{label:'하체',sub:'Legs & Glutes',color:'#60a5fa',emoji:'🦵'},
+  B:{label:'밀기',sub:'가슴·어깨·삼두',color:'#f472b6',emoji:'💥'},
+  C:{label:'당기기',sub:'등·이두·코어',color:'#4ade80',emoji:'🏋️'},
+};
+
+const APPS_SCRIPT = `const SHEET_ID = '${SHEET_ID}';
+const SHEET_NAME = '운동기록';
+function doPost(e) {
+  try {
+    const data = JSON.parse(e.postData.contents);
+    const ss = SpreadsheetApp.openById(SHEET_ID);
+    let sheet = ss.getSheetByName(SHEET_NAME);
+    if (!sheet) {
+      sheet = ss.insertSheet(SHEET_NAME);
+      sheet.appendRow(['날짜','분할','운동명','근육','목표세트','완료세트','횟수','중량(kg)','메모']);
+      sheet.getRange(1,1,1,9).setFontWeight('bold').setBackground('#ff6b35').setFontColor('#fff');
+      sheet.setFrozenRows(1);
+    }
+    const lr = sheet.getLastRow();
+    if (lr > 1 && data.records.length > 0) {
+      const dt = sheet.getRange(2, 1, lr - 1, 2).getValues();
+      const td = data.records[0].date, ts = data.records[0].split;
+      for (let i = dt.length - 1; i >= 0; i--) {
+        if (dt[i][0] === td && dt[i][1] === ts) sheet.deleteRow(i + 2);
+      }
+    }
+    data.records.forEach(r => sheet.appendRow([r.date,r.split,r.name,r.muscle,r.setsTarget,r.setsDone,r.reps,r.weights,r.notes||'']));
+    return ContentService.createTextOutput(JSON.stringify({ok:true})).setMimeType(ContentService.MimeType.JSON);
+  } catch(err) {
+    return ContentService.createTextOutput(JSON.stringify({ok:false,error:err.toString()})).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+function doGet() {
+  return ContentService.createTextOutput('차니 3분할 ✓').setMimeType(ContentService.MimeType.TEXT);
+}`;
+
+// ── 운동 데이터 ─────────────────────────
+const yt = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+
+const EX = {
+  A:[
+    {id:'A1',name:'바벨 스쿼트',muscle:'대퇴사두 · 둔근 · 코어',sets:4,reps:'6~8회',rest:'120초',ytQ:'바벨 스쿼트 정확한 자세',
+     how:['발 어깨너비, 발끝 15~20° 외회전','복압 잡고 허벅지 평행까지','무릎이 발끝 방향 유지','엉덩이로 밀어올리는 느낌'],
+     tip:'발뒤꿈치 아래 소판 대면 발목 가동범위 부족 시 도움.'},
+    {id:'A2',name:'루마니안 데드리프트',muscle:'햄스트링 · 둔근',sets:3,reps:'8회',rest:'90초',ytQ:'루마니안 데드리프트 자세',
+     how:['바를 허벅지에 붙여 슬라이드 내리듯','등 일자 — 고관절 힌지','햄스트링 당기는 지점까지','올라올 때 둔근 수축'],
+     tip:'다음날 햄스트링 당김 없어야 정상.'},
+    {id:'A3',name:'레그 프레스',muscle:'대퇴사두 · 햄스트링',sets:3,reps:'12회',rest:'75초',ytQ:'레그 프레스 정확한 자세',
+     how:['발 어깨너비, 발판 중간','무릎 90° 될 때까지','끝까지 올렸을 때 무릎 완전히 펴지 말 것','허리가 등받이에서 떨어지지 않도록'],
+     tip:'발 높이로 자극 조절: 위=햄스트링, 아래=사두.'},
+    {id:'A4',name:'불가리안 스플릿 스쿼트',muscle:'대퇴사두 · 둔근 · 균형',sets:3,reps:'10회/다리',rest:'90초',ytQ:'불가리안 스플릿 스쿼트 자세',
+     how:['뒷발을 벤치에 올리고 앞발 한 걸음 앞','앞무릎 90°, 발끝 넘지 않게','상체 약간 앞으로 기울여 둔근 강조'],
+     tip:'배구 착지 단다리 안정성에 직결.'},
+    {id:'A5',name:'바벨 힙 쓰러스트',muscle:'둔근 (최대 수축)',sets:3,reps:'12회',rest:'75초',ytQ:'바벨 힙쓰러스트 자세',
+     how:['벤치 가장자리에 등 상부를 대고','발은 어깨너비, 무릎 90° 위치','바를 골반 위에 올리고 엉덩이 들어올리기','꼭대기에서 둔근 1초 수축 후 천천히'],
+     tip:'무릎 부담 없이 둔근 최대 자극. 점프력에 직결.'},
+    {id:'A6',name:'카프 레이즈',muscle:'비복근 · 가자미근',sets:4,reps:'20회',rest:'45초',ytQ:'카프 레이즈 운동',
+     how:['발뒤꿈치 최대한 올리기','1~2초 수축 후 천천히','내릴 때 살짝 더 아래까지'],
+     tip:'직선/내회전/외회전 세트 나누면 전체 종아리 자극.'},
+    {id:'A7',name:'힙 어브덕션 (밴드)',muscle:'중둔근 · 무릎 안정',sets:3,reps:'15회',rest:'45초',ytQ:'클램쉘 힙 어브덕션 운동',
+     how:['밴드를 무릎 위에 두고 옆으로 발 벌리기','천천히 되돌리기','무릎 안쪽 무너짐 방지'],
+     tip:'배구 착지 무릎 안쪽 무너짐 방지 핵심.'},
+  ],
+  B:[
+    {id:'B1',name:'덤벨 벤치 프레스',muscle:'대흉근 · 전면삼각근 · 삼두',tags:['가슴','삼두'],sets:4,reps:'8회',rest:'90초',ytQ:'덤벨 벤치프레스 자세',
+     how:['덤벨을 가슴 옆 90°로 내림','팔꿈치 90° 이하 내려가지 않도록','내릴 때 천천히 2~3초','등 압착, 어깨 말림 방지'],tip:'덤벨이 바벨보다 어깨 안정근 추가 자극.'},
+    {id:'B2',name:'인클라인 덤벨 프레스',muscle:'상부 흉근 · 전면삼각근',tags:['가슴'],sets:3,reps:'10회',rest:'75초',ytQ:'인클라인 덤벨 프레스 자세',
+     how:['벤치 30~45° 기울기','팔꿈치 약 70° 각도로','흉근 상부를 의식하며 밀어올리기','내릴 때 완전히 스트레칭'],tip:'가슴 상부 발달 = 블로킹 자세 안정.'},
+    {id:'B3',name:'케이블 플라이 / 펙덱',muscle:'대흉근 (고립)',tags:['가슴'],sets:3,reps:'12회',rest:'60초',ytQ:'케이블 플라이 자세',
+     how:['팔을 활 모양으로 모아오기','수축 지점에서 1초 유지','팔꿈치 살짝 구부림 유지'],tip:'프레스 이후 흉근 고립에 최적.'},
+    {id:'B4',name:'덤벨 숄더 프레스',muscle:'중간·전면 삼각근',tags:['어깨'],sets:3,reps:'10회',rest:'75초',ytQ:'덤벨 숄더프레스 자세',
+     how:['덤벨을 귀 옆에서 수직으로 밀어올림','완전히 올렸을 때 팔꿈치 살짝 구부림','내릴 때 90° 이하 내려가지 않게','코어 수축으로 허리 반동 방지'],tip:'40대 어깨 — 동작 완성도가 중량보다 우선.'},
+    {id:'B5',name:'덤벨 사이드 레이즈',muscle:'중간 삼각근',tags:['어깨'],sets:4,reps:'15회',rest:'45초',ytQ:'덤벨 사이드레이즈 자세',
+     how:['팔꿈치 살짝 구부리고 어깨 높이까지','새끼손가락이 엄지보다 위에','내릴 때 저항에 맞서 천천히'],tip:'어깨 넓이 = 스파이크 팔 올라가는 폭.'},
+    {id:'B6',name:'트라이셉스 딥스',muscle:'삼두근 · 흉근 하부',tags:['삼두'],sets:3,reps:'12회',rest:'60초',ytQ:'트라이셉스 딥스 자세',
+     how:['평행봉 or 벤치에 손 짚고','팔꿈치 뒤로 구부리며 내려감','상체 세우면 삼두, 기울이면 흉근'],tip:'블로킹 시 팔을 밀어내는 힘.'},
+    {id:'B7',name:'케이블 푸시다운',muscle:'삼두근 (장두 고립)',tags:['삼두'],sets:3,reps:'15회',rest:'45초',ytQ:'케이블 푸시다운 자세',
+     how:['팔꿈치를 옆구리에 고정','손목까지 쭉 펴서 완전 수축','천천히 올리며 스트레칭'],tip:'딥스 이후 삼두 고립 마무리.'},
+  ],
+  C:[
+    {id:'C1',name:'바벨 데드리프트',muscle:'전신 — 햄스트링·둔근·광배',tags:['등'],sets:4,reps:'5회',rest:'150초',ytQ:'바벨 데드리프트 정확한 자세',
+     how:['발 어깨너비, 바는 발 중앙 위','가슴 세우고 등 일자','복압 꽉 — 바닥을 밀어내듯','정강이 스치며 올라옴','고관절 힌지 — 허리 굽힘 금지'],tip:'주간 최대 근력 운동. 동작 완성도가 중량보다 중요.'},
+    {id:'C2',name:'풀업 / 랫 풀다운',muscle:'광배근 · 이두',tags:['등','이두'],sets:4,reps:'6~8회',rest:'90초',ytQ:'풀업 랫풀다운 자세',
+     how:['넓은 그립 (어깨 1.5배), 오버핸드','가슴을 바 쪽으로 당기며','내려갈 때 팔 완전히 펴서 광배 스트레칭','반동 최소화'],tip:'등 넓이 = 블로킹 리치 직결.'},
+    {id:'C3',name:'시티드 케이블 로우',muscle:'광배근 · 능형근',tags:['등'],sets:3,reps:'10회',rest:'75초',ytQ:'시티드 케이블 로우 자세',
+     how:['등 세우고 팔꿈치를 몸통 옆으로','수축 시 날개뼈 붙이는 느낌','허리 반동 금지','천천히 내보내며 스트레칭'],tip:'스파이크 후 어깨를 잡아주는 근육.'},
+    {id:'C4',name:'페이스 풀 (케이블)',muscle:'후면 삼각근 · 회전근개',tags:['후면어깨'],sets:3,reps:'15회',rest:'60초',ytQ:'페이스풀 face pull 자세',
+     how:['케이블 로프를 얼굴 높이로 당기기','팔꿈치를 어깨 높이에서 최대한 뒤로','로프 끝이 귀 옆에 오도록','수축 1초 유지'],tip:'40대 배구 어깨 충돌증후군 예방 — 절대 빠지면 안 됨.'},
+    {id:'C5',name:'원암 덤벨 로우',muscle:'광배근 · 중부승모근',tags:['등'],sets:3,reps:'10회/측',rest:'75초',ytQ:'원암 덤벨 로우 자세',
+     how:['벤치에 한 손 짚고 한쪽씩','팔꿈치를 옆구리 쪽으로 붙이며','어깨 완전히 늘렸다가 수축','몸통 회전 최소화'],tip:'좌우 불균형 교정 — 스파이크 쪽 등 강화.'},
+    {id:'C6',name:'해머컬',muscle:'상완이두 · 상완근 · 전완',tags:['이두'],sets:3,reps:'12회',rest:'60초',ytQ:'해머컬 자세',
+     how:['엄지가 위를 향하는 그립','팔꿈치 고정, 천천히 올리기','어깨 반동 없이 이두 힘으로'],tip:'스파이크 손목 안정에 기여.'},
+    {id:'C7',name:'플랭크 변형 서킷',muscle:'복횡근 · 측면 코어 · 다열근',tags:['코어'],sets:3,reps:'1분',rest:'45초',ytQ:'플랭크 변형 코어 운동',
+     how:['프론트 20초 → 좌 사이드 20초 → 우 사이드 20초','허리 처짐 없이 일직선','호흡 유지, 코어 수축 의식'],tip:'배구 리시브·블로킹 시 허리 보호.'},
+  ],
+};
+
+// ── 상태 ──────────────────────────────
+let sp = 'A';
+let sel = {A:[1,1,1,1,1,1,0],B:[1,1,1,1,1,1,0],C:[1,1,1,1,1,1,0]};
+let openId = null;
+let sessions = {};
+let isSyncing = false;
+let deferredInstallPrompt = null; // 안드로이드 설치 프롬프트
+
+function getToday() {
+  const d = new Date();
+  const k = new Date(d.getTime() + 9*3600000 - d.getTimezoneOffset()*60000);
+  return k.toISOString().slice(0,10);
+}
+function loadData() { try { sessions = JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}'); } catch(e) { sessions={}; } }
+function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); }
+function getExData(id) { return sessions[getToday()]?.[sp]?.[id] || {}; }
+function setExData(id, fn) {
+  const t=getToday();
+  if(!sessions[t]) sessions[t]={};
+  if(!sessions[t][sp]) sessions[t][sp]={};
+  if(!sessions[t][sp][id]) sessions[t][sp][id]={};
+  Object.assign(sessions[t][sp][id], fn(sessions[t][sp][id]));
+  saveData();
+}
+function getColor() { return SM[sp].color; }
+function getActive() { return EX[sp].filter((_,i) => sel[sp][i]===1); }
+function getDone(id) { return (getExData(id).sets||[]).filter(Boolean).length; }
+
+// ── 토스트 ────────────────────────────
+let toastTmr = null;
+function toast(msg, type) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (type ? ' '+type : '');
+  clearTimeout(toastTmr);
+  toastTmr = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// ── PWA 설정 ──────────────────────────
+function setupPWA() {
+  // 캔버스로 아이콘 생성
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // 배경
+  ctx.fillStyle = '#0c0c14';
+  ctx.beginPath();
+  const R = 512, cr = 100;
+  ctx.moveTo(cr,0); ctx.lineTo(R-cr,0); ctx.arcTo(R,0,R,cr,cr);
+  ctx.lineTo(R,R-cr); ctx.arcTo(R,R,R-cr,R,cr);
+  ctx.lineTo(cr,R); ctx.arcTo(0,R,0,R-cr,cr);
+  ctx.lineTo(0,cr); ctx.arcTo(0,0,cr,0,cr);
+  ctx.closePath(); ctx.fill();
+
+  // 덤벨 바
+  ctx.fillStyle = '#ff6b35';
+  ctx.fillRect(115, 230, 282, 52);
+
+  // 플레이트
+  ctx.fillStyle = '#ff9a1f';
+  ctx.fillRect(55, 185, 62, 142);
+  ctx.fillRect(395, 185, 62, 142);
+
+  // 칼라
+  ctx.fillStyle = '#ff6b35';
+  ctx.fillRect(115, 208, 46, 96);
+  ctx.fillRect(353, 208, 46, 96);
+
+  // 텍스트
+  ctx.fillStyle = '#ff6b35';
+  ctx.font = 'bold 60px -apple-system, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('차니루틴', 256, 430);
+
+  const iconUrl = canvas.toDataURL('image/png');
+
+  // iOS 아이콘
+  document.getElementById('pwa-icon').href = iconUrl;
+
+  // Favicon
+  const fav = document.createElement('link');
+  fav.rel = 'icon'; fav.type = 'image/png'; fav.href = iconUrl;
+  document.head.appendChild(fav);
+
+  // 매니페스트
+  const manifest = {
+    name: '차니 3분할 루틴',
+    short_name: '차니루틴',
+    description: '레프트 공격수 3분할 피트니스 루틴',
+    start_url: './',
+    scope: './',
+    display: 'standalone',
+    orientation: 'portrait',
+    background_color: '#0c0c14',
+    theme_color: '#0c0c14',
+    icons: [
+      { src: iconUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+      { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+    ],
+  };
+  const blob = new Blob([JSON.stringify(manifest)], {type:'application/manifest+json'});
+  document.getElementById('pwa-manifest').href = URL.createObjectURL(blob);
+
+  // 서비스워커 등록 (sw.js가 같은 폴더에 있어야 함)
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js')
+      .then(reg => console.log('SW 등록됨:', reg.scope))
+      .catch(err => console.warn('SW 등록 실패 (로컬 파일이면 정상):', err));
+  }
+
+  // 안드로이드 설치 프롬프트 캡처
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    // 설치 배너 표시
+    document.getElementById('install-prompt').classList.add('show');
+    document.getElementById('btn-install').style.display = '';
+  });
+
+  // 설치 완료 감지
+  window.addEventListener('appinstalled', () => {
+    document.getElementById('install-prompt').classList.remove('show');
+    document.getElementById('btn-install').style.display = 'none';
+    deferredInstallPrompt = null;
+    toast('✓ 앱 설치 완료!', 'ok');
+  });
+}
+
+function triggerInstall() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    deferredInstallPrompt.userChoice.then(result => {
+      if (result.outcome === 'accepted') {
+        toast('✓ 설치 중...', 'ok');
+      }
+      deferredInstallPrompt = null;
+    });
+  } else {
+    showInstall();
+  }
+}
+
+// ── 렌더 ──────────────────────────────
+function renderHeader() {
+  const webUrl = localStorage.getItem(URL_KEY);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+    || window.navigator.standalone === true;
+  document.getElementById('app-date').innerHTML = getToday()
+    + ' · ' + (webUrl ? '<span style="color:#4ade80">시트 연동됨</span>' : '<span style="color:#fbbf24">시트 미연동</span>');
+  document.getElementById('btn-sync').className = 'hbtn' + (webUrl ? ' active' : '');
+  if (isStandalone) {
+    document.getElementById('btn-install').style.display = 'none';
+    document.getElementById('install-prompt').classList.remove('show');
+  }
+}
+
+function renderTabs() {
+  document.getElementById('split-tabs').innerHTML = ['A','B','C'].map(k => {
+    const m = SM[k], on = sp===k;
+    return `<button class="split-tab${on?' active':''}" onclick="changeSplit('${k}')"
+      style="${on ? 'border-color:'+m.color+';background:'+m.color+'1a' : ''}">
+      <div class="tab-emoji">${m.emoji}</div>
+      <div class="tab-name" style="${on?'color:'+m.color:''}">분할 ${k}</div>
+      <div style="font-size:10px;color:${on?m.color:'#6b7280'};margin-top:1px">${m.label}</div>
+      <div class="tab-sub">${m.sub}</div>
+    </button>`;
+  }).join('');
+}
+
+function renderProgress() {
+  const active = getActive();
+  const total = active.reduce((s,e) => s+e.sets, 0);
+  const done = active.reduce((s,e) => s+getDone(e.id), 0);
+  const pct = total > 0 ? Math.round(done/total*100) : 0;
+  const cnt = sel[sp].reduce((s,v) => s+v, 0);
+  const color = getColor();
+  document.getElementById('progress').innerHTML = `
+    <div style="padding:12px 20px 0">
+      <div class="prog-labels">
+        <span style="font-weight:700">오늘 진행률</span>
+        <span style="font-weight:900;color:${color}">${done}/${total} 세트 · ${pct}%</span>
+      </div>
+      <div class="prog-bg"><div class="prog-fill" style="width:${pct}%;background:${color}"></div></div>
+      <div class="hint-row">
+        <span>🎯</span>
+        <span><span style="color:${color};font-weight:700">7개 중 ${cnt}개 선택</span> — 번호: 제외 | 이름: 유튜브</span>
+      </div>
+    </div>`;
+}
+
+function buildSetRow(ex, s) {
+  const d = getExData(ex.id);
+  const done = (d.sets||[])[s]||false, wt = (d.weights||[])[s]||'';
+  const color = getColor();
+  return `<div class="set-row" id="sr-${ex.id}-${s}" style="${done?'background:'+color+'18;border-color:'+color+'55':''}">
+    <div class="set-chk-wrap">
+      <div class="set-chk" id="sc-${ex.id}-${s}"
+        style="${done?'background:'+color+';border-color:'+color+';color:#0c0c14':''}"
+        onclick="toggleSet('${ex.id}',${s},${ex.sets})">${done?'✓':''}</div>
+      <span class="set-num">${s+1}</span>
+    </div>
+    <span class="set-reps">${ex.reps}</span>
+    <input type="text" class="set-weight" placeholder="kg" value="${wt}"
+      onchange="updateWeight('${ex.id}',${s},this.value,${ex.sets})">
+  </div>`;
+}
+
+function buildCard(ex, i) {
+  const on = sel[sp][i]===1, isOpen = openId===ex.id;
+  const d = getExData(ex.id), doneCount = getDone(ex.id);
+  const color = getColor();
+  const tags = (ex.tags||[]).map(t => {
+    const tc = TAG_COLORS[t]||{bg:'#fff1',bo:'#fff3',tx:'#aaa'};
+    return `<span class="muscle-tag" style="background:${tc.bg};border:.5px solid ${tc.bo};color:${tc.tx}">${t}</span>`;
+  }).join('');
+  const detail = (isOpen && on) ? `
+    <div class="ex-detail open">
+      <div class="sec-label">세트 기록</div>
+      ${Array.from({length:ex.sets},(_,s)=>buildSetRow(ex,s)).join('')}
+      <div class="rest-box">⏱ 세트 사이 쉬는 시간: <b>${ex.rest}</b></div>
+      <div class="sec-label">수행 방법</div>
+      <div class="how-list">${ex.how.map(h=>`<div class="how-item"><span class="how-dot">·</span><span>${h}</span></div>`).join('')}</div>
+      <div class="tip-box"><b>💡 팁</b>&ensp;${ex.tip}</div>
+      <textarea class="notes-area" rows="2" placeholder="컨디션, 통증, 중량 변화..."
+        onchange="updateNotes('${ex.id}',this.value)">${d.notes||''}</textarea>
+    </div>` : '';
+  return `<div class="ex-card${!on?' inactive':''}" id="ec-${ex.id}"
+    style="${doneCount>0?'border-color:'+color+'55':''}">
+    <div class="ex-header">
+      <button class="ex-num-btn" onclick="toggleSel('${sp}',${i})"
+        style="${on?'border-color:'+color+';background:'+color+'22;color:'+color:''}">
+        ${on?(i+1):'✕'}
+      </button>
+      <div class="ex-info">
+        <a class="ex-name-link" href="${yt(ex.ytQ)}" target="_blank" rel="noopener">
+          <span class="ex-name">${ex.name}</span>
+          <span class="yt-badge">▶ YT</span>
+        </a>
+        <div class="ex-muscle">${ex.muscle}</div>
+        ${tags?`<div class="tag-row">${tags}</div>`:''}
+      </div>
+      ${doneCount>0?`<div class="prog-badge" style="color:${color};background:${color}22;border:.5px solid ${color}55">${doneCount}/${ex.sets}</div>`:''}
+      ${on?`<button class="expand-btn${isOpen?' open':''}" onclick="toggleOpen('${ex.id}')">▾</button>`:''}
+    </div>
+    ${detail}
+  </div>`;
+}
+
+function renderList() {
+  document.getElementById('main').innerHTML =
+    '<div>' + EX[sp].map((ex,i) => buildCard(ex,i)).join('') + '</div>';
+}
+
+function renderAll() { renderHeader(); renderTabs(); renderProgress(); renderList(); }
+
+// ── 인터랙션 ──────────────────────────
+function changeSplit(k) { sp=k; openId=null; renderAll(); }
+
+function toggleSel(k, i) {
+  const arr = sel[k], cnt = arr.reduce((s,v)=>s+v,0);
+  if (arr[i]===1 && cnt<=6) { toast('최소 6개 유지','warn'); return; }
+  sel[k][i] = arr[i] ? 0 : 1;
+  renderList(); renderProgress();
+}
+
+function toggleOpen(id) { openId = openId===id ? null : id; renderList(); }
+
+function toggleSet(id, si, total) {
+  const d = getExData(id);
+  const sets = Array.from(d.sets||[]);
+  while(sets.length < total) sets.push(false);
+  sets[si] = !sets[si];
+  setExData(id, () => ({sets}));
+  if (navigator.vibrate) navigator.vibrate(28);
+
+  // DOM 직접 업데이트 (리렌더 없이)
+  const color = getColor();
+  const row = document.getElementById('sr-'+id+'-'+si);
+  const chk = document.getElementById('sc-'+id+'-'+si);
+  if (row) row.style.cssText = sets[si] ? `background:${color}18;border-color:${color}55` : '';
+  if (chk) {
+    chk.textContent = sets[si] ? '✓' : '';
+    chk.style.cssText = sets[si] ? `background:${color};border-color:${color};color:#0c0c14` : '';
+  }
+
+  // 배지 업데이트
+  const done = sets.filter(Boolean).length;
+  const card = document.getElementById('ec-'+id);
+  if (card) {
+    let badge = card.querySelector('.prog-badge');
+    if (done > 0) {
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.className = 'prog-badge';
+        const expBtn = card.querySelector('.expand-btn');
+        card.querySelector('.ex-header').insertBefore(badge, expBtn||null);
+      }
+      badge.style.cssText = `color:${color};background:${color}22;border:.5px solid ${color}55`;
+      badge.textContent = done+'/'+total;
+      card.style.borderColor = color+'55';
+    } else {
+      if (badge) badge.remove();
+      card.style.borderColor = '';
+    }
+  }
+  renderProgress();
+}
+
+function updateWeight(id, si, val, total) {
+  const d = getExData(id), w = Array.from(d.weights||[]);
+  while(w.length < total) w.push('');
+  w[si] = val;
+  setExData(id, () => ({weights:w}));
+}
+
+function updateNotes(id, val) { setExData(id, () => ({notes:val})); }
+
+// ── 모달 ──────────────────────────────
+function showSync() {
+  const webUrl = localStorage.getItem(URL_KEY), lastSync = localStorage.getItem(SYNC_KEY);
+  const active = getActive(), total = active.reduce((s,e)=>s+e.sets,0), done = active.reduce((s,e)=>s+getDone(e.id),0);
+  document.getElementById('sync-info').innerHTML = [
+    ['연동 상태', webUrl?'✓ 활성':'✗ 미설정'],
+    ['오늘 분할', sp+'일 · '+SM[sp].label],
+    ['완료 세트', done+'/'+total],
+    ['마지막 동기화', lastSync?new Date(lastSync).toLocaleString('ko-KR'):'없음'],
+  ].map(([k,v])=>`<div class="info-row"><span class="info-label">${k}</span><span>${v}</span></div>`).join('');
+  const btn = document.getElementById('sync-send-btn');
+  const color = getColor();
+  btn.style.cssText = `background:${color};color:#0c0c14;width:100%;padding:12px;border:none;border-radius:12px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;margin-bottom:8px`;
+  btn.textContent = `📤 분할 ${sp} 기록 전송`;
+  document.getElementById('webapp-url').value = webUrl||'';
+  document.getElementById('modal-sync').classList.remove('hidden');
+}
+function hideSync() { document.getElementById('modal-sync').classList.add('hidden'); }
+
+function showSetup() {
+  document.getElementById('setup-steps').innerHTML = [
+    ['1','PC에서 구글 시트 열기 → 확장 프로그램 → Apps Script'],
+    ['2','기존 코드 전체 삭제 → 아래 코드 붙여넣기 → Ctrl+S'],
+    ['3','배포 → 새 배포 → 유형: 웹 앱'],
+    ['4','액세스 권한: 모든 사용자 → 배포'],
+    ['5','웹 앱 URL 복사 → 동기화 화면에 붙여넣기'],
+  ].map(([n,s])=>`<div class="step-row"><span class="step-n">${n}.</span><span>${s}</span></div>`).join('');
+  document.getElementById('script-code').textContent = APPS_SCRIPT;
+  document.getElementById('modal-setup').classList.remove('hidden');
+}
+function hideSetup() { document.getElementById('modal-setup').classList.add('hidden'); }
+
+function showInstall() {
+  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  showOS(isIOS ? 'ios' : 'and');
+  document.getElementById('modal-install').classList.remove('hidden');
+}
+function hideInstall() { document.getElementById('modal-install').classList.add('hidden'); }
+
+function showOS(os) {
+  document.getElementById('steps-ios').style.display = os==='ios' ? '' : 'none';
+  document.getElementById('steps-and').style.display = os==='and' ? '' : 'none';
+  document.getElementById('tab-ios').className = 'os-tab'+(os==='ios'?' active':'');
+  document.getElementById('tab-and').className = 'os-tab'+(os==='and'?' active':'');
+}
+
+function copyScript() {
+  const btn = document.getElementById('copy-btn');
+  if (navigator.clipboard) navigator.clipboard.writeText(APPS_SCRIPT);
+  else { const t=document.createElement('textarea');t.value=APPS_SCRIPT;document.body.appendChild(t);t.select();document.execCommand('copy');document.body.removeChild(t); }
+  btn.textContent = '✓ 복사됨!';
+  setTimeout(() => btn.textContent='📋 코드 복사', 2000);
+}
+
+function saveUrl() {
+  const url = document.getElementById('webapp-url').value.trim();
+  if (!url.includes('script.google.com')) { toast('올바른 URL이 아닙니다','err'); return; }
+  localStorage.setItem(URL_KEY, url);
+  toast('✓ URL 저장됨','ok');
+  renderHeader();
+}
+
+async function syncNow() {
+  if (isSyncing) return;
+  const url = localStorage.getItem(URL_KEY);
+  if (!url) { toast('URL을 먼저 설정하세요','err'); return; }
+  const active = getActive(), done = active.reduce((s,e)=>s+getDone(e.id),0);
+  if (!done) { toast('기록이 없습니다','err'); return; }
+  isSyncing = true;
+  const btn = document.getElementById('sync-send-btn');
+  btn.textContent = '⏳ 전송 중...'; btn.disabled = true;
+  const records = active.map(ex => {
+    const d = getExData(ex.id);
+    return {date:getToday(),split:sp,name:ex.name,muscle:ex.muscle,
+      setsTarget:ex.sets,setsDone:getDone(ex.id),reps:ex.reps,
+      weights:(d.weights||[]).filter(Boolean).join(', '),notes:d.notes||''};
+  });
+  try {
+    await fetch(url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({records})});
+    localStorage.setItem(SYNC_KEY, new Date().toISOString());
+    toast('✓ '+records.length+'건 전송 완료','ok');
+    renderHeader(); setTimeout(hideSync, 900);
+  } catch(e) { toast('전송 실패','err'); }
+  finally {
+    isSyncing = false;
+    btn.textContent = '📤 분할 '+sp+' 기록 전송'; btn.disabled = false;
+  }
+}
+
+// ── 초기화 ────────────────────────────
+function init() {
+  loadData();
+  setupPWA();
+  renderAll();
+  // 이미 설치된 상태면 배너 숨김
+  if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) {
+    setTimeout(() => toast('앱으로 실행 중 ✓','ok'), 600);
+  }
+}
+
+init();
+</script>
+</body>
+</html>
